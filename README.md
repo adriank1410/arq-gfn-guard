@@ -31,15 +31,49 @@ Pausing Arq whenever the GeForce NOW app is open is too broad because its launch
 
 Enable notifications during installation with `ARQ_GFN_NOTIFICATIONS=1`. Their language follows macOS automatically; set `ARQ_GFN_LANG=en` or `ARQ_GFN_LANG=pl` to override it.
 
-Error alerts are independent of ordinary notifications. Missing sources or an unrecognized state are reported after at least 60 seconds at the next reconciliation (normally within about 120 seconds of detecting the problem with defaults). Arq command and state-write failures are reported immediately after the failed operation. Detection and Arq errors do not repeat their notification on each poll or restart; recovery allows a later recurrence to be reported. Failure to read or save clock recovery metadata is reported once per running guard, since persistence itself may be unavailable. An inconclusive process probe with unusable logs also triggers a delayed detection alert. Notification delivery depends on macOS notification and Focus settings. Unusable logs while GFN is running mean “session state cannot be determined”, not proof that a game is active. An Arq command error means the guard did not obtain confirmation that the command succeeded. An open launcher with a known ended state does not require a pause. No parser can reliably reconstruct events deleted from every source; alerts expose this loss of detection. Do not delete the guard state directory at `~/Library/Application Support/ArqGFNGuard/` while it is running.
+Error alerts are independent of ordinary notifications.
+
+| Problem | When it is reported |
+|---|---|
+| Missing sources or an unrecognized state | After at least 60 seconds, at the next reconciliation (normally within about 120 seconds of detecting the problem with defaults) |
+| Inconclusive process probe with unusable logs | As a delayed detection alert |
+| Arq command or state-write failure | Immediately after the failed operation |
+| Failure to read or save clock recovery metadata | Once per running guard (until the next successful save), since persistence itself may be unavailable |
+
+Detection and Arq errors do not repeat their notification on each poll or restart; recovery allows a later recurrence to be reported. Notification delivery depends on macOS notification and Focus settings.
+
+Unusable logs while GFN is running mean “session state cannot be determined”, not proof that a game is active. An Arq command error means the guard did not obtain confirmation that the command succeeded. An open launcher with a known ended state does not require a pause.
+
+No parser can reliably reconstruct events deleted from every source; alerts expose this loss of detection.
+
+Do not delete the guard state directory at `~/Library/Application Support/ArqGFNGuard/` while it is running.
 
 ## Design notes
 
 **Why inspect the GFN log instead of checking whether the app is open?**
 
-Session events come from `debug.log` and `console.log` in `~/Library/Application Support/NVIDIA/GeForceNOW/`, verified locally with GFN 2.0.87 and 2.0.88. The smaller `debug.log` contains `IPC_STREAMING_PREPARE/STARTING/SESSION_SETUP/STARTED_EVENT` and `IPC_STREAMING_TERMINATED/MODE_EXIT_EVENT`. The alternative `console.log` contains `Loading` / `Streaming` and `PostSessionConnection` / `PostStreaming` / `Done`. Selection considers event time so a stale file cannot mask a newer session in another file. In the local 2.0.88 installation, the old `logs/gfn_reliability_monitor.log` and `logs/gameStreamClientAgent.log` lacked the new session, so neither is an automatic fallback. When running the script directly, `ARQ_GFN_LOG_FILE` restricts reading to the explicitly selected file; legacy format remains supported.
+Session events come from `debug.log` and `console.log` in `~/Library/Application Support/NVIDIA/GeForceNOW/`, verified locally with GFN 2.0.87 and 2.0.88.
 
-When a verified append moves event timestamps backwards, the guard uses that source until its session ends or GFN exits. After the end, superseded evidence from the other file stays excluded until a new event appears; later sessions can use either source. Both the selected clock source and excluded old events survive a restart even after backups have resumed, in the independent `guard-clock` file. Versioned clock snapshots and lease evidence carry a monotonic revision so an older snapshot cannot overwrite a newer saved lease after a partial write failure. Losing that source raises an alert and preserves the owned pause. A clock change before the guard starts cannot be reliably inferred from logs without time zones. After an observed GFN exit, old start events cannot pause backups again merely because the launcher reopens.
+| Log | Contains |
+|---|---|
+| `debug.log` (the smaller one) | `IPC_STREAMING_PREPARE/STARTING/SESSION_SETUP/STARTED_EVENT` and `IPC_STREAMING_TERMINATED/MODE_EXIT_EVENT` |
+| `console.log` (the alternative) | `Loading` / `Streaming` and `PostSessionConnection` / `PostStreaming` / `Done` |
+
+Selection considers event time so a stale file cannot mask a newer session in another file.
+
+In the local 2.0.88 installation, the old `logs/gfn_reliability_monitor.log` and `logs/gameStreamClientAgent.log` lacked the new session, so neither is an automatic fallback.
+
+When running the script directly, `ARQ_GFN_LOG_FILE` restricts reading to the explicitly selected file; legacy format remains supported.
+
+When a verified append moves event timestamps backwards, the guard uses that source until its session ends or GFN exits. Losing that source raises an alert and preserves the owned pause.
+
+After the end, superseded evidence from the other file stays excluded until a new event appears; later sessions can use either source.
+
+Both the selected clock source and excluded old events survive a restart even after backups have resumed, in the independent `guard-clock` file. Versioned clock snapshots and lease evidence carry a monotonic revision so an older snapshot cannot overwrite a newer saved lease after a partial write failure.
+
+A clock change before the guard starts cannot be reliably inferred from logs without time zones.
+
+After an observed GFN exit, old start events cannot pause backups again merely because the launcher reopens.
 
 **Why a persistent two-second check instead of `launchd` `WatchPaths`?**
 
@@ -55,7 +89,15 @@ The overlap tolerates temporary scheduling delays. If the guard crashes or is un
 
 Arq's CLI exposes one global pause and does not expose the previous pause state. Do not overlap an independent manual Arq pause with a GeForce NOW session: the guard's lease may replace it, and the automatic resume may end it. This limitation does not affect normal guard-controlled sessions.
 
-Successive authenticated rotations retain the last confirmed session state even after its original event leaves both the log and `.bak`. Replacement checkpoints and the identity of an authenticated rotated writer are saved without extending the Arq lease, and are revalidated after a guard restart. An end recorded only in `.bak` also survives a later restart without replaying the ended session. The authenticated writer remains tracked after resume so it can report a later new session, even while the primary file has no lifecycle records. Unrelated backups remain untrusted. An unavailable/untrusted-log warning describes uncertainty about the logs; when the guard owns a pause, it reports that it is still trying to maintain it, rather than implying that the pause failed.
+### Log rotations
+
+Successive authenticated rotations retain the last confirmed session state even after its original event leaves both the log and `.bak`.
+
+Replacement checkpoints and the identity of an authenticated rotated writer are saved without extending the Arq lease, and are revalidated after a guard restart. An end recorded only in `.bak` also survives a later restart without replaying the ended session.
+
+The authenticated writer remains tracked after resume so it can report a later new session, even while the primary file has no lifecycle records. Unrelated backups remain untrusted.
+
+An unavailable/untrusted-log warning describes uncertainty about the logs; when the guard owns a pause, it reports that it is still trying to maintain it, rather than implying that the pause failed.
 
 ## Install
 
@@ -180,9 +222,23 @@ Run from the repository in `zsh`. This simulates a session start in temporary fi
 
 - Fixed system-only `PATH` and absolute paths for security-sensitive commands.
 - Private state and logs (`700` directories and `600` files).
-- Atomic state writes and automatic guard-log rotation. Detection reads the last 1 MiB plus one boundary byte after ordinary appends and caches the last parsed state, including a successful scan with no lifecycle event. A partial first line is discarded so a cut-off timestamp cannot change cross-source ordering. If that window has no event, a full streaming scan is reserved for startup, file replacement/truncation, or an unseen burst of at least 1 MiB. If a replacement log has no event yet, the guard also inspects its `.bak` only when its inode or recorded byte checkpoints match the previously observed source. This recovers an end moved out during rotation without trusting an unrelated old backup. Unchanged files reuse the cached state after byte-checkpoint validation during safety reconciliation. Source identity and checkpoints are saved atomically with the renewal timestamp so restart recovery can identify the same rotated file; the in-process source cache is cleared when GFN is observed stopped. Before reusing state after an append, `zsh/system` checks the first 128 bytes and 128 bytes at the previous end to detect replacement content after copytruncate/regrowth. If that module or the checkpoint read is unavailable, changed files fall back to recovery scans. Recovery takes time proportional to file size without buffering the whole file.
+- Atomic state writes and automatic guard-log rotation.
 - Notification text reaches AppleScript as an argument, never interpolated code.
 - No game titles, account data, log contents, or telemetry are sent anywhere.
+
+### Log reading and recovery
+
+Detection reads the last 1 MiB plus one boundary byte after ordinary appends and caches the last parsed state, including a successful scan with no lifecycle event. A partial first line is discarded so a cut-off timestamp cannot change cross-source ordering.
+
+If that window has no event, a full streaming scan is reserved for startup, file replacement/truncation, or an unseen burst of at least 1 MiB.
+
+If a replacement log has no event yet, the guard also inspects its `.bak` only when its inode or recorded byte checkpoints match the previously observed source. This recovers an end moved out during rotation without trusting an unrelated old backup.
+
+Unchanged files reuse the cached state after byte-checkpoint validation during safety reconciliation. Before reusing state after an append, `zsh/system` checks the first 128 bytes and 128 bytes at the previous end to detect replacement content after copytruncate/regrowth.
+
+If that module or the checkpoint read is unavailable, changed files fall back to recovery scans. Recovery takes time proportional to file size without buffering the whole file.
+
+Source identity and checkpoints are saved atomically with the renewal timestamp so restart recovery can identify the same rotated file; the in-process source cache is cleared when GFN is observed stopped.
 
 ## License
 
