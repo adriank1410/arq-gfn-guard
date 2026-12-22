@@ -31,15 +31,49 @@ Wstrzymywanie Arq zawsze, gdy aplikacja GeForce NOW jest otwarta, byłoby zbyt s
 
 Powiadomienia można włączyć przy instalacji przez `ARQ_GFN_NOTIFICATIONS=1`. Ich język jest zgodny z macOS; `ARQ_GFN_LANG=pl` albo `ARQ_GFN_LANG=en` wymusza konkretny wariant.
 
-Alerty błędów są niezależne od zwykłych powiadomień. Brak źródeł lub nierozpoznany stan zgłaszany jest po co najmniej 60 sekundach, przy najbliższym uzgodnieniu (domyślnie zwykle do około 120 sekund od wykrycia problemu). Błędy poleceń Arq i zapisu stanu zgłaszane są od razu po nieudanej operacji. Trwające błędy detekcji i Arq nie powtarzają powiadomienia po każdym sprawdzeniu ani restarcie; powrót do poprawnej pracy pozwala zgłosić ich ponowne wystąpienie. Błąd odczytu lub zapisu historii zegara zgłaszany jest raz na uruchomienie guarda, ponieważ sam trwały zapis może być niedostępny. Nieudane sprawdzenie procesu przy nieużytecznych logach również wywołuje opóźniony alert detekcji. Dostarczenie powiadomień zależy od ustawień macOS i trybu skupienia. Brak użytecznych logów przy działającym GFN oznacza „nie można ustalić stanu sesji”, a nie dowód, że trwa gra. Błąd polecenia Arq oznacza, że guard nie uzyskał potwierdzenia jego wykonania. Sam otwarty launcher ze znanym stanem zakończenia nie wymaga pauzy. Żaden parser nie odtworzy pewnie zdarzeń usuniętych ze wszystkich źródeł; alert ma ujawnić taką utratę detekcji. Nie usuwaj katalogu stanu guarda w `~/Library/Application Support/ArqGFNGuard/` podczas jego działania.
+Alerty błędów są niezależne od zwykłych powiadomień.
+
+| Problem | Kiedy jest zgłaszany |
+|---|---|
+| Brak źródeł lub nierozpoznany stan | Po co najmniej 60 sekundach, przy najbliższym uzgodnieniu (domyślnie zwykle do około 120 sekund od wykrycia problemu) |
+| Nieudane sprawdzenie procesu przy nieużytecznych logach | Jako opóźniony alert detekcji |
+| Błąd polecenia Arq lub zapisu stanu | Od razu po nieudanej operacji |
+| Błąd odczytu lub zapisu historii zegara | Raz na uruchomienie guarda (do najbliższego udanego zapisu), ponieważ sam trwały zapis może być niedostępny |
+
+Trwające błędy detekcji i Arq nie powtarzają powiadomienia po każdym sprawdzeniu ani restarcie; powrót do poprawnej pracy pozwala zgłosić ich ponowne wystąpienie. Dostarczenie powiadomień zależy od ustawień macOS i trybu skupienia.
+
+Brak użytecznych logów przy działającym GFN oznacza „nie można ustalić stanu sesji”, a nie dowód, że trwa gra. Błąd polecenia Arq oznacza, że guard nie uzyskał potwierdzenia jego wykonania. Sam otwarty launcher ze znanym stanem zakończenia nie wymaga pauzy.
+
+Żaden parser nie odtworzy pewnie zdarzeń usuniętych ze wszystkich źródeł; alert ma ujawnić taką utratę detekcji.
+
+Nie usuwaj katalogu stanu guarda w `~/Library/Application Support/ArqGFNGuard/` podczas jego działania.
 
 ## Decyzje projektowe
 
 **Dlaczego log GFN zamiast sprawdzania, czy aplikacja jest otwarta?**
 
-Zdarzenia sesji pochodzą z `debug.log` oraz `console.log` w `~/Library/Application Support/NVIDIA/GeForceNOW/`, zweryfikowanych lokalnie w GFN 2.0.87 i 2.0.88. Mniejszy `debug.log` zawiera `IPC_STREAMING_PREPARE/STARTING/SESSION_SETUP/STARTED_EVENT` oraz `IPC_STREAMING_TERMINATED/MODE_EXIT_EVENT`. Alternatywny `console.log` zawiera stany `Loading` / `Streaming` oraz `PostSessionConnection` / `PostStreaming` / `Done`. Wybór uwzględnia czas zdarzenia, aby stary wpis w jednym pliku nie przesłonił nowej sesji w drugim. W lokalnej wersji 2.0.88 stare `logs/gfn_reliability_monitor.log` i `logs/gameStreamClientAgent.log` nie zawierały nowej sesji, dlatego nie są automatycznymi alternatywami. `ARQ_GFN_LOG_FILE` przy bezpośrednim uruchomieniu ogranicza odczyt do jawnie wskazanego pliku; starszy format pozostaje obsługiwany.
+Zdarzenia sesji pochodzą z `debug.log` oraz `console.log` w `~/Library/Application Support/NVIDIA/GeForceNOW/`, zweryfikowanych lokalnie w GFN 2.0.87 i 2.0.88.
 
-Po zaobserwowaniu cofnięcia czasu w dopisanych zdarzeniach guard korzysta z tego źródła do zakończenia sesji lub procesu GFN. Po końcu sesji stare zdarzenie drugiego pliku pozostaje pomijane aż do nowego wpisu sesji; kolejne gry mogą korzystać z obu źródeł. Zapis zachowuje wybrane źródło czasu i odrzucone stare zdarzenia w osobnym pliku `guard-clock`, również po udanym wznowieniu backupów. Wersjonowane zapisy zegara i własnej pauzy mają rosnący numer rewizji, aby starszy zapis nie zastępował nowszej informacji po częściowej awarii zapisu. Brak tego źródła wywoła alert i podtrzymanie własnej pauzy. Cofnięcia czasu sprzed uruchomienia guarda nie da się jednoznacznie rozpoznać z logów bez strefy czasowej. Po zaobserwowanym zamknięciu GFN stare wpisy startu nie uruchamiają ponownej pauzy przy samym otwarciu launchera.
+| Log | Zawiera |
+|---|---|
+| `debug.log` (mniejszy) | `IPC_STREAMING_PREPARE/STARTING/SESSION_SETUP/STARTED_EVENT` oraz `IPC_STREAMING_TERMINATED/MODE_EXIT_EVENT` |
+| `console.log` (alternatywny) | stany `Loading` / `Streaming` oraz `PostSessionConnection` / `PostStreaming` / `Done` |
+
+Wybór uwzględnia czas zdarzenia, aby stary wpis w jednym pliku nie przesłonił nowej sesji w drugim.
+
+W lokalnej wersji 2.0.88 stare `logs/gfn_reliability_monitor.log` i `logs/gameStreamClientAgent.log` nie zawierały nowej sesji, dlatego nie są automatycznymi alternatywami.
+
+`ARQ_GFN_LOG_FILE` przy bezpośrednim uruchomieniu ogranicza odczyt do jawnie wskazanego pliku; starszy format pozostaje obsługiwany.
+
+Po zaobserwowaniu cofnięcia czasu w dopisanych zdarzeniach guard korzysta z tego źródła do zakończenia sesji lub procesu GFN. Brak tego źródła wywoła alert i podtrzymanie własnej pauzy.
+
+Po końcu sesji stare zdarzenie drugiego pliku pozostaje pomijane aż do nowego wpisu sesji; kolejne gry mogą korzystać z obu źródeł.
+
+Zapis zachowuje wybrane źródło czasu i odrzucone stare zdarzenia w osobnym pliku `guard-clock`, również po udanym wznowieniu backupów. Wersjonowane zapisy zegara i własnej pauzy mają rosnący numer rewizji, aby starszy zapis nie zastępował nowszej informacji po częściowej awarii zapisu.
+
+Cofnięcia czasu sprzed uruchomienia guarda nie da się jednoznacznie rozpoznać z logów bez strefy czasowej.
+
+Po zaobserwowanym zamknięciu GFN stare wpisy startu nie uruchamiają ponownej pauzy przy samym otwarciu launchera.
 
 **Dlaczego stałe sprawdzanie co dwie sekundy zamiast `launchd` `WatchPaths`?**
 
@@ -55,7 +89,15 @@ Zapas chroni przed chwilowymi opóźnieniami procesu. Jeśli guard się zamknie 
 
 CLI Arq udostępnia jedną globalną pauzę i nie pozwala odczytać poprzedniego stanu. Nie łącz niezależnej ręcznej pauzy Arq z sesją GeForce NOW: pauza guarda może ją zastąpić, a automatyczne wznowienie — zakończyć. Ograniczenie nie wpływa na zwykłe sesje kontrolowane przez guard.
 
-Kolejne potwierdzone rotacje zachowują ostatni rozpoznany stan sesji, nawet gdy pierwotny wpis zniknie zarówno z logu, jak i `.bak`. Fragmenty kontrolne nowego pliku oraz tożsamość potwierdzonego pliku po rotacji są zapisywane bez przesuwania czasu odnowienia pauzy Arq i ponownie sprawdzane po restarcie guarda. Koniec zapisany wyłącznie w `.bak` również nie powoduje przywrócenia zakończonej sesji po kolejnym restarcie. Potwierdzony plik po rotacji pozostaje obserwowany po wznowieniu backupu, aby wykryć zapisaną tam kolejną sesję, nawet gdy plik podstawowy nie zawiera zdarzeń sesji. Niepowiązane kopie pozostają niewiarygodne. Ostrzeżenie o niedostępnych lub niewiarygodnych logach opisuje niepewność ich odczytu; gdy guard ma własną pauzę, informuje o dalszych próbach jej utrzymania, zamiast sugerować niepowodzenie pauzowania.
+### Rotacje logu
+
+Kolejne potwierdzone rotacje zachowują ostatni rozpoznany stan sesji, nawet gdy pierwotny wpis zniknie zarówno z logu, jak i `.bak`.
+
+Fragmenty kontrolne nowego pliku oraz tożsamość potwierdzonego pliku po rotacji są zapisywane bez przesuwania czasu odnowienia pauzy Arq i ponownie sprawdzane po restarcie guarda. Koniec zapisany wyłącznie w `.bak` również nie powoduje przywrócenia zakończonej sesji po kolejnym restarcie.
+
+Potwierdzony plik po rotacji pozostaje obserwowany po wznowieniu backupu, aby wykryć zapisaną tam kolejną sesję, nawet gdy plik podstawowy nie zawiera zdarzeń sesji. Niepowiązane kopie pozostają niewiarygodne.
+
+Ostrzeżenie o niedostępnych lub niewiarygodnych logach opisuje niepewność ich odczytu; gdy guard ma własną pauzę, informuje o dalszych próbach jej utrzymania, zamiast sugerować niepowodzenie pauzowania.
 
 ## Instalacja
 
@@ -180,9 +222,23 @@ Uruchom w `zsh` z katalogu repo. Przykład symuluje start sesji na plikach tymcz
 
 - Stały systemowy `PATH` i absolutne ścieżki poleceń istotnych dla bezpieczeństwa.
 - Prywatny stan i logi: katalogi `700`, pliki `600`.
-- Atomowy zapis stanu i automatyczna rotacja logu guarda. Po zwykłym dopisaniu danych detekcja czyta ostatni 1 MiB i jeden bajt graniczny oraz pamięta ostatni rozpoznany stan, także poprawny odczyt bez zdarzeń sesji. Niepełny pierwszy wiersz jest pomijany, aby ucięty znacznik czasu nie zmieniał kolejności zdarzeń między źródłami. Jeśli w tym oknie nie ma zdarzenia, pełny odczyt strumieniowy następuje tylko przy starcie, wymianie/skróceniu pliku albo po przyroście co najmniej 1 MiB od ostatniej analizy. Jeśli nowy plik po rotacji nie ma jeszcze zdarzenia, guard sprawdza też jego `.bak`, ale tylko gdy inode albo zapisane fragmenty kontrolne pasują do poprzednio obserwowanego źródła. Pozwala to odzyskać koniec sesji przeniesiony przy rotacji bez ufania niepowiązanemu staremu backupowi logu. Niezmieniony plik korzysta z pamięci podręcznej po sprawdzeniu fragmentów kontrolnych podczas okresowego uzgodnienia stanu. Tożsamość źródła i fragmenty kontrolne są zapisywane atomowo razem z czasem odnowienia pauzy, aby po restarcie rozpoznać ten sam plik przeniesiony przy rotacji. Pamięć źródła w procesie jest czyszczona po wykryciu zamknięcia GFN. Przed ponownym użyciem stanu po dopisaniu danych `zsh/system` sprawdza pierwsze 128 bajtów oraz 128 bajtów przy poprzednim końcu, aby wykryć zmienioną zawartość po wyzerowaniu i odrośnięciu logu. Jeśli moduł lub odczyt kontrolny jest niedostępny, zmienione pliki wracają do pełnego odtwarzania stanu. Odtworzenie stanu trwa proporcjonalnie do rozmiaru pliku, bez buforowania go w całości.
+- Atomowy zapis stanu i automatyczna rotacja logu guarda.
 - Tekst powiadomienia trafia do AppleScript jako argument, a nie fragment kodu.
 - Tytuły gier, dane konta, treść logu ani telemetria nie są nigdzie wysyłane.
+
+### Odczyt logów i odtwarzanie stanu
+
+Po zwykłym dopisaniu danych detekcja czyta ostatni 1 MiB i jeden bajt graniczny oraz pamięta ostatni rozpoznany stan, także poprawny odczyt bez zdarzeń sesji. Niepełny pierwszy wiersz jest pomijany, aby ucięty znacznik czasu nie zmieniał kolejności zdarzeń między źródłami.
+
+Jeśli w tym oknie nie ma zdarzenia, pełny odczyt strumieniowy następuje tylko przy starcie, wymianie/skróceniu pliku albo po przyroście co najmniej 1 MiB od ostatniej analizy.
+
+Jeśli nowy plik po rotacji nie ma jeszcze zdarzenia, guard sprawdza też jego `.bak`, ale tylko gdy inode albo zapisane fragmenty kontrolne pasują do poprzednio obserwowanego źródła. Pozwala to odzyskać koniec sesji przeniesiony przy rotacji bez ufania niepowiązanemu staremu backupowi logu.
+
+Niezmieniony plik korzysta z pamięci podręcznej po sprawdzeniu fragmentów kontrolnych podczas okresowego uzgodnienia stanu. Przed ponownym użyciem stanu po dopisaniu danych `zsh/system` sprawdza pierwsze 128 bajtów oraz 128 bajtów przy poprzednim końcu, aby wykryć zmienioną zawartość po wyzerowaniu i odrośnięciu logu.
+
+Jeśli moduł lub odczyt kontrolny jest niedostępny, zmienione pliki wracają do pełnego odtwarzania stanu. Odtworzenie stanu trwa proporcjonalnie do rozmiaru pliku, bez buforowania go w całości.
+
+Tożsamość źródła i fragmenty kontrolne są zapisywane atomowo razem z czasem odnowienia pauzy, aby po restarcie rozpoznać ten sam plik przeniesiony przy rotacji. Pamięć źródła w procesie jest czyszczona po wykryciu zamknięcia GFN.
 
 ## Licencja
 
